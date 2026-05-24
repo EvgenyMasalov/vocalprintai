@@ -13,7 +13,7 @@ def test_unified_flow():
     with patch('music_parser.MusicMetadataParser.get_metadata') as mock_get_metadata, \
          patch('yandex_analyzer.downloader.AudioDownloader.download_by_search') as mock_download, \
          patch('yandex_analyzer.converter.AudioConverter.convert_to_wav') as mock_convert, \
-         patch('main.process_audio') as mock_process:
+         patch('services.audio_service.process_audio') as mock_process:
         
         # Scenario: Spotify URL
         mock_get_metadata.return_value = ("Britney Spears", "Toxic")

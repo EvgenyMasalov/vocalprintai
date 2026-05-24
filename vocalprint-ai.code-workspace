@@ -5,6 +5,12 @@
 		},
 		{
 			"path": "../translateprint-ai"
+		},
+		{
+			"path": "../vocalprintapk"
+		},
+		{
+			"path": "../gemini claw"
 		}
 	],
 	"settings": {

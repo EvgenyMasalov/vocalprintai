@@ -1,22 +1,22 @@
 import subprocess
 import os
 import tempfile
-from typing import Optional
+import asyncio
 
 class AudioConverter:
-    def __init__(self, ffmpeg_path: str = "ffmpeg"):
+    def __init__(self, ffmpeg_path="ffmpeg"):
         self.ffmpeg_path = ffmpeg_path
 
-    def convert_to_wav(self, input_path: str, sample_rate: int = 22050) -> Optional[str]:
+    async def convert_to_wav(self, input_path, sample_rate=22050):
         """
-        Converts input audio file to .wav using FFmpeg.
-        Returns the path to the converted WAV file.
+        Convert any audio file to WAV format using FFmpeg asynchronously.
+        Returns the path to the converted WAV file, or None if conversion fails.
         """
-        if not os.path.exists(input_path):
-            print(f"Input file not found: {input_path}")
+        if not input_path or not os.path.exists(input_path):
+            print("Invalid input path for conversion.")
             return None
 
-        # Create a unique temporary filename for output
+        # Create a temporary file for the output
         fd, output_path = tempfile.mkstemp(suffix=".wav", prefix="converted_")
         os.close(fd)
 
@@ -35,14 +35,20 @@ class AudioConverter:
         ]
 
         try:
-            # Run FFmpeg and capture output only on error
-            result = subprocess.run(command, capture_output=True, text=True)
-            if result.returncode != 0:
-                print(f"FFmpeg error: {result.stderr}")
+            # Run FFmpeg asynchronously
+            process = await asyncio.create_subprocess_exec(
+                *command,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE
+            )
+            stdout, stderr = await process.communicate()
+
+            if process.returncode != 0:
+                print(f"FFmpeg error: {stderr.decode()}")
                 if os.path.exists(output_path):
                     os.remove(output_path)
                 return None
-            
+
             return output_path
         except Exception as e:
             print(f"Subprocess error during conversion: {e}")

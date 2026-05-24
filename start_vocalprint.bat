@@ -24,11 +24,10 @@ if errorlevel 1 (
 :: --- [1/5] Cleanup zombie processes ------------------------------------------
 echo [1/5] Cleaning up existing processes on ports 8500 and 3000...
 
-:: kill by port
-for /f "tokens=5" %%a in ('netstat -aon ^| findstr :8500 ^| findstr LISTENING') do taskkill /F /PID %%a >nul 2>&1
-for /f "tokens=5" %%a in ('netstat -aon ^| findstr :3000 ^| findstr LISTENING') do taskkill /F /PID %%a >nul 2>&1
+:: Kill processes holding ports 8500 and 3000 using PowerShell (more reliable than netstat)
+powershell -NoProfile -Command "Get-NetTCPConnection -LocalPort 8500,3000 -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess | ForEach-Object { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue }"
 
-:: kill by name (aggressive)
+:: kill by name (aggressive fallback)
 taskkill /F /IM node.exe /FI "WINDOWTITLE eq VocalPrint Frontend*" >nul 2>&1
 taskkill /F /IM python.exe /FI "WINDOWTITLE eq VocalPrint Backend*" >nul 2>&1
 

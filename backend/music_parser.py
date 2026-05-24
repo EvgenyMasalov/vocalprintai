@@ -41,6 +41,14 @@ class MusicMetadataParser:
                 return self._parse_tidal(html, soup)
             elif "amazon.com" in url:
                 return self._parse_amazon(html, soup)
+            elif "bandcamp.com" in url:
+                return self._parse_bandcamp(html, soup)
+            elif "audiomack.com" in url:
+                return self._parse_audiomack(html, soup)
+            elif "qobuz.com" in url:
+                return self._parse_qobuz(html, soup)
+            elif "soundcloud.com" in url:
+                return self._parse_soundcloud(html, soup)
             elif "boomplay.com" in url:
                 return self._parse_boomplay(html, soup)
             elif "vk.com" in url:
@@ -122,16 +130,11 @@ class MusicMetadataParser:
             if " · " in description:
                 parts = description.split(" · ")
                 # Spotify format is often: Track · Artist · Year OR Artist · Track · Year
-                # We try to find the one that ISN'T the title
                 for part in parts:
                     clean_part = part.replace("Song by ", "").strip()
                     if clean_part.lower() != title.lower() and clean_part.lower() != "song":
                         return clean_part, title.strip()
-                # Fallback to second part if logic above fails
-                if len(parts) >= 2:
-                    return parts[1].replace("Song by ", "").strip(), title.strip()
             elif " by " in description:
-                # Format: "Title by Artist on Spotify"
                 artist_part = description.split(" by ")[1]
                 artist = artist_part.split(" on ")[0].strip()
                 return artist, title.strip()
@@ -159,7 +162,6 @@ class MusicMetadataParser:
             parts = og_title.split(" - ")
             if len(parts) >= 2:
                 artist = parts[1].strip()
-                # Remove "Deezer" from end if present
                 if artist.endswith(" - Deezer"):
                     artist = artist[:-9].strip()
                 return artist, parts[0].strip()
@@ -181,6 +183,38 @@ class MusicMetadataParser:
             if len(parts) >= 2:
                 artist = parts[1].split(" on Amazon Music")[0].strip()
                 return artist, parts[0].strip()
+        return self._parse_generic_og(html, soup)
+
+    def _parse_bandcamp(self, html: str, soup) -> Tuple[Optional[str], Optional[str]]:
+        og_title = self._get_og(html, soup, "og:title")
+        # Bandcamp og:title is usually "Track Name, by Artist Name"
+        if og_title and ", by " in og_title:
+            parts = og_title.split(", by ")
+            return parts[1].strip(), parts[0].strip()
+        return self._parse_generic_og(html, soup)
+
+    def _parse_audiomack(self, html: str, soup) -> Tuple[Optional[str], Optional[str]]:
+        og_title = self._get_og(html, soup, "og:title")
+        # Audiomack og:title is usually "Artist - Track Name"
+        if og_title and " - " in og_title:
+            parts = og_title.split(" - ")
+            return parts[0].strip(), parts[1].strip()
+        return self._parse_generic_og(html, soup)
+
+    def _parse_qobuz(self, html: str, soup) -> Tuple[Optional[str], Optional[str]]:
+        og_title = self._get_og(html, soup, "og:title")
+        # Qobuz og:title often contains "Artist - Track"
+        if og_title and " - " in og_title:
+            parts = og_title.split(" - ")
+            return parts[0].strip(), parts[1].strip()
+        return self._parse_generic_og(html, soup)
+
+    def _parse_soundcloud(self, html: str, soup) -> Tuple[Optional[str], Optional[str]]:
+        og_title = self._get_og(html, soup, "og:title")
+        # SoundCloud og:title is usually "Track Name by Artist Name"
+        if og_title and " by " in og_title:
+            parts = og_title.split(" by ")
+            return parts[1].strip(), parts[0].strip()
         return self._parse_generic_og(html, soup)
 
     def _parse_boomplay(self, html: str, soup) -> Tuple[Optional[str], Optional[str]]:
