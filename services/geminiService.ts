@@ -1,19 +1,10 @@
 
 import { VocalAnalysis } from "../types";
+import { authService } from "./authService";
 
 export class GeminiService {
-  private apiKey: string;
-  private baseUrl: string;
   private enableBackendSaving = true;
-
-  constructor() {
-    this.apiKey = process.env.GEMINI_API_KEY || '';
-    // Use the proxied URL or default
-    this.baseUrl = process.env.API_BASE_URL || '/api-proxy/api/v1';
-    if (!this.baseUrl.startsWith('http')) {
-      this.baseUrl = `${window.location.origin}${this.baseUrl}`;
-    }
-  }
+  private readonly llmEndpoint = '/api/llm/chat/completions';
 
   private getTools() {
     return [
@@ -68,11 +59,11 @@ export class GeminiService {
   }
 
   private async callOpenAI(messages: any[], useTools = true) {
-    const response = await fetch(`${this.baseUrl}/chat/completions`, {
+    const response = await fetch(this.llmEndpoint, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': `Bearer ${this.apiKey}`
+        'Authorization': `Bearer ${authService.getToken() || ''}`,
       },
       body: JSON.stringify({
         model: "openai/gpt-4o",
@@ -91,20 +82,28 @@ export class GeminiService {
     return await response.json();
   }
 
-  private async saveToBackend(data: VocalAnalysis) {
+  private async saveToBackend(data: VocalAnalysis, onError?: (message: string) => void) {
     if (!this.enableBackendSaving) {
       console.debug("[Archival Storage] Backend saving is disabled.");
       return;
     }
     try {
       console.info(`[Archival Storage] Archiving analysis for ${data.artistName} to backend registry...`);
-      await fetch('/api/save_result', {
+      const response = await fetch('/api/save_result', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${authService.getToken() || ''}`,
+        },
         body: JSON.stringify(data)
       });
+      if (!response.ok) {
+        throw new Error(`Save failed: ${response.status}`);
+      }
     } catch (e) {
+      const message = e instanceof Error ? e.message : String(e);
       console.warn("[Archival Storage] Backend registry sync failed. Local cache only.", e);
+      onError?.(`Не удалось сохранить результат в архиве: ${message}`);
     }
   }
 
@@ -116,7 +115,8 @@ export class GeminiService {
     referenceUrl?: string,
     audioFile?: File,
     isDeepResearchEnabled: boolean = false,
-    isFeatMode: boolean = false
+    isFeatMode: boolean = false,
+    onError?: (message: string) => void
   ): Promise<VocalAnalysis> {
     const isCoreOnly = !referenceUrl && !audioFile && !songStructure;
 
@@ -211,21 +211,21 @@ export class GeminiService {
     ];
 
     let responseData;
-    let tempResearchFilename: string | null = null;
-    let researchToolsContext = this.getTools();
+    const tempResearchFilename: string | null = null;
+    const researchToolsContext = this.getTools();
 
     // PHASE 1: Deep Research (Tongyi)
     if (isDeepResearchEnabled) {
-      onProgress?.("Глубокий поиск характеристик (Tongyi DeepResearch)...");
+      onProgress?.("Глубокий поиск характеристик (Perceptron MK1)...");
       try {
-        const researchRes = await fetch(`${this.baseUrl}/chat/completions`, {
+        const researchRes = await fetch(this.llmEndpoint, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            'Authorization': `Bearer ${this.apiKey}`
+            'Authorization': `Bearer ${authService.getToken() || ''}`,
           },
           body: JSON.stringify({
-            model: "alibaba/tongyi-deepresearch-30b-a3b",
+            model: "perceptron/perceptron-mk1",
             web_search: true, // Specific Polza AI flag based on interface
             messages: [{
               role: "user",
@@ -245,15 +245,18 @@ export class GeminiService {
             console.info(`[Deep Research] Integrated content directly into context.`);
           }
         } else {
-          console.warn("[Deep Research] Tongyi API call failed:", await researchRes.text());
+          console.warn("[Deep Research] Perceptron API call failed:", await researchRes.text());
+          onError?.("Deep Research недоступен — анализ продолжен без дополнительных данных");
         }
       } catch (e) {
         console.warn("[Deep Research] Process failed, continuing with normal analysis.", e);
+        onError?.("Deep Research недоступен — анализ продолжен без дополнительных данных");
       }
     }
 
     // Store real Librosa metrics to bypass GPT for tempo/key
     let realLibrosaMetrics: { tempo?: number; key?: string } | null = null;
+    let aiVerifiedMetadata = false;
 
     if (isCoreOnly && !isDeepResearchEnabled) {
       responseData = await this.callOpenAI(messages, false);
@@ -299,8 +302,11 @@ export class GeminiService {
                         tempo: spectralData.metrics.tempo,
                         key: spectralData.metrics.key
                       };
+                      aiVerifiedMetadata = Boolean(spectralData.metrics.ai_verified_metadata);
                       console.info(`[Real Librosa] Captured tempo=${realLibrosaMetrics.tempo}, key=${realLibrosaMetrics.key}`);
                     }
+                    const sepWarning = spectralData.collaboration?.separation_warning;
+                    if (sepWarning) onError?.(sepWarning);
                     result = { 
                       content: `REAL LIBROSA DATA (from URL: ${referenceUrl}) for ${spectralData.artist} - ${spectralData.track}: ` + JSON.stringify(spectralData.metrics) 
                     };
@@ -342,8 +348,11 @@ export class GeminiService {
                         tempo: spectralData.metrics.tempo,
                         key: spectralData.metrics.key
                       };
+                      aiVerifiedMetadata = Boolean(spectralData.metrics.ai_verified_metadata);
                       console.info(`[Real Librosa] Captured tempo=${realLibrosaMetrics.tempo}, key=${realLibrosaMetrics.key}`);
                     }
+                    const sepWarning = spectralData.collaboration?.separation_warning;
+                    if (sepWarning) onError?.(sepWarning);
                     result = { content: `REAL LIBROSA DATA for ${artist}: ` + JSON.stringify(spectralData.metrics) };
                   } else {
                     const errorText = await librosaResponse.text();
@@ -351,7 +360,7 @@ export class GeminiService {
                     result = { error: `Local backend error: ${librosaResponse.status}` };
                   }
                 } catch (e) {
-                  console.error("[Librosa Engine] CONNECTION FAILED. Ensure 'python backend/main.py' is running on port 8500.", e);
+                  console.error("[Librosa Engine] CONNECTION FAILED. Ensure 'python backend/main.py' is running on port 8800.", e);
                   result = { error: "Не удалось подключиться к спектральному ядру Librosa. Убедитесь, что бэкенд запущен." };
                 }
               }
@@ -363,6 +372,7 @@ export class GeminiService {
               result = { files: data.files || [] };
             } catch (e) {
               console.error("[Simple RAG] Failed to list knowledge files:", e);
+              onError?.("Не удалось загрузить базу знаний — проверьте соединение с бэкендом");
               throw new Error("Не удалось загрузить базу знаний. Проверьте соединение с бэкендом.");
             }
           } else if (name === 'read_file') {
@@ -372,10 +382,15 @@ export class GeminiService {
               result = { content: data.content || "File is empty or not found." };
             } catch (e) {
               console.error("[Simple RAG] Failed to read knowledge file:", e, args.filename);
+              onError?.(`Не удалось прочитать документ ${args.filename}`);
               result = { content: "Error accessing neural knowledge base." };
             }
           } else {
             result = { content: `Action ${name} executed. Data synchronized.` };
+          }
+
+          if (result && typeof result === 'object' && 'error' in result && result.error) {
+            onError?.(`Инструмент ${name}: ${String(result.error)}`);
           }
 
           messages.push({
@@ -542,7 +557,10 @@ export class GeminiService {
         techniques: Array.isArray(parsed.techniques) ? parsed.techniques : [],
         vocalSemanticMapping: Array.isArray(parsed.vocalSemanticMapping) ? parsed.vocalSemanticMapping : [],
         tempo: finalTempo,
-        key: finalKey
+        key: finalKey,
+        ai_verified_metadata: realLibrosaMetrics
+          ? aiVerifiedMetadata
+          : Boolean((parsed as any).ai_verified_metadata)
       };
 
       // Surgical fallback for radar metrics
@@ -575,7 +593,7 @@ export class GeminiService {
       }
 
       console.info("[Archival Core] Neural decryption successful.", finalParsed.artistName);
-      await this.saveToBackend(finalParsed);
+      await this.saveToBackend(finalParsed, onError);
       return finalParsed;
     } catch (e) {
       console.error("Neural Decryption Error:", e, content);

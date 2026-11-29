@@ -56,7 +56,8 @@ async def run_analysis_pipeline(
     is_collaboration: bool,
     feat_info: dict,
     background_tasks: BackgroundTasks,
-    temp_files: list = None
+    temp_files: list = None,
+    force_feat: bool = False
 ):
     """Unified pipeline for vocal separation and spectral analysis."""
     from vocal_separator import get_vocal_separator
@@ -68,32 +69,51 @@ async def run_analysis_pipeline(
     analyzed_vocal = "mixed"
     gender_stats = None
     analysis_path = wav_path
+    separation_skipped = False
+    separation_warning = None
 
     if is_collaboration:
-        print(f"[Main] 🔬 Starting vocal separation pipeline for: {artist} - {track_title}")
-        try:
-            loop = asyncio.get_event_loop()
-            separator = get_vocal_separator()
-            vocal_path = await loop.run_in_executor(None, separator.separate_vocals, wav_path)
-            
-            if vocal_path:
-                print(f"[Main] ✅ Vocal stem extracted: {vocal_path}")
-                vocal_separation_used = True
-                
-                classifier = VocalGenderClassifier()
-                gender_stats = await loop.run_in_executor(None, classifier.get_gender_stats, vocal_path)
-                female_vocal_path = await loop.run_in_executor(None, classifier.extract_female_vocal, vocal_path)
-                
-                if female_vocal_path:
-                    analysis_path = female_vocal_path
-                    analyzed_vocal = "female"
+        separator = get_vocal_separator()
+        cpu_only = separator.device != "cuda"
+
+        if cpu_only and not force_feat:
+            separation_skipped = True
+            separation_warning = (
+                "CPU-only: автоматическое разделение вокала отключено. "
+                "Включите чекбокс feat, чтобы принудительно запустить Demucs "
+                "(на CPU это может занять несколько минут)."
+            )
+            print("[Main] CPU-only: automatic Demucs separation skipped (use feat checkbox to force it)")
+        else:
+            if cpu_only:
+                separation_warning = (
+                    "Разделение вокала на CPU запущено принудительно — "
+                    "это может занять несколько минут."
+                )
+                print("[Main] WARNING: forced Demucs separation on CPU may take minutes")
+            print(f"[Main] Starting vocal separation pipeline for: {artist} - {track_title}")
+            try:
+                loop = asyncio.get_event_loop()
+                vocal_path = await loop.run_in_executor(None, separator.separate_vocals, wav_path)
+
+                if vocal_path:
+                    print(f"[Main] Vocal stem extracted: {vocal_path}")
+                    vocal_separation_used = True
+
+                    classifier = VocalGenderClassifier()
+                    gender_stats = await loop.run_in_executor(None, classifier.get_gender_stats, vocal_path)
+                    female_vocal_path = await loop.run_in_executor(None, classifier.extract_female_vocal, vocal_path)
+
+                    if female_vocal_path:
+                        analysis_path = female_vocal_path
+                        analyzed_vocal = "female"
+                    else:
+                        analysis_path = vocal_path
+                        analyzed_vocal = "vocal_stem"
                 else:
-                    analysis_path = vocal_path
-                    analyzed_vocal = "vocal_stem"
-            else:
-                print(f"[Main] ⚠️ Vocal separation failed, analyzing full mix")
-        except Exception as sep_error:
-            print(f"[Main] ⚠️ Vocal separation error: {sep_error}, falling back to full mix")
+                    print(f"[Main] Vocal separation failed, analyzing full mix")
+            except Exception as sep_error:
+                print(f"[Main] Vocal separation error: {sep_error}, falling back to full mix")
 
     # Core Analysis
     loop = asyncio.get_event_loop()
@@ -135,6 +155,8 @@ async def run_analysis_pipeline(
         "collaboration": {
             "is_collaboration": is_collaboration,
             "vocal_separation_used": vocal_separation_used,
+            "separation_skipped": separation_skipped,
+            "separation_warning": separation_warning,
             "analyzed_vocal": analyzed_vocal,
             "primary_artist": feat_info.get("primary_artist"),
             "featured_artists": feat_info.get("featured_artists", []),

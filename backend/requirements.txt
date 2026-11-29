@@ -3,6 +3,7 @@ uvicorn
 python-multipart
 pydantic[email]
 requests
+httpx
 librosa
 numpy
 soundfile
@@ -28,3 +29,4 @@ torch
 torchaudio
 lxml
 beautifulsoup4
+alembic

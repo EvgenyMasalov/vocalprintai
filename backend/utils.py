@@ -1,4 +1,5 @@
 import re
+import sys
 from typing import Dict, Optional, List
 
 def parse_artist_name(name_str: str) -> Dict[str, Optional[str]]:
@@ -236,6 +237,9 @@ def detect_feat_collaboration(track_title: str, artist: str = "") -> Dict[str, O
 
 
 if __name__ == "__main__":
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="backslashreplace")
+
     # Tests — parse_artist_name
     test_cases = [
         "Freddie Mercury (Queen)",

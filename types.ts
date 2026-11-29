@@ -84,6 +84,7 @@ export interface VocalAnalysis {
   }>;
   tempo?: number;
   key?: string;
+  ai_verified_metadata?: boolean;
   // Vocal separation & gender classification (feat-треки)
   collaboration?: {
     is_collaboration: boolean;

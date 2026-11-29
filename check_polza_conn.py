@@ -1,16 +1,17 @@
 import os
 import requests
+from pathlib import Path
 from dotenv import load_dotenv
 
 def check_connection():
-    load_dotenv()
-    api_key = os.getenv('GEMINI_API_KEY')
+    load_dotenv(dotenv_path=Path(__file__).resolve().parent / "backend" / ".env")
+    api_key = os.getenv('POLZA_API_KEY')
     # В vite.config.ts прокси указывает на https://api.polza.ai
     # Обычно API эндпоинт /api/v1
     base_url = "https://api.polza.ai/api/v1"
     
     if not api_key:
-        print("Ошибка: GEMINI_API_KEY не найден в .env")
+        print("Ошибка: POLZA_API_KEY не найден в backend/.env")
         return
 
     headers = {

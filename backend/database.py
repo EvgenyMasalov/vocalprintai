@@ -5,8 +5,11 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-# Use PostgreSQL if available, otherwise SQLite
-DATABASE_URL = os.getenv("DATABASE_URL", "sqlite+aiosqlite:///./vocalprint.db")
+# Use PostgreSQL if available, otherwise fallback to SQLite (with a warning)
+DATABASE_URL = os.getenv("DATABASE_URL")
+if not DATABASE_URL:
+    print("[WARNING] DATABASE_URL not set in environment. Using default SQLite db.")
+    DATABASE_URL = "sqlite+aiosqlite:///./vocalprint.db"
 
 # Adjust engine parameters based on database type
 if DATABASE_URL.startswith("postgresql"):

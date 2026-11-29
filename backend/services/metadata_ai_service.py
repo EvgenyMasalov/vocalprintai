@@ -2,18 +2,22 @@ import os
 import requests
 import json
 import re
+from pathlib import Path
 from typing import Optional, Dict, Any
+from dotenv import load_dotenv
+
+load_dotenv(dotenv_path=Path(__file__).resolve().parents[1] / ".env")
 
 # Настройки API
 API_BASE_URL = "https://polza.ai/api/v1"
-POLZA_API_KEY = os.getenv("GEMINI_API_KEY")
+POLZA_API_KEY = os.getenv("POLZA_API_KEY")
 
 async def get_track_metadata(artist: str, track: str) -> Dict[str, Any]:
     """
     Запрашивает темп (BPM) и тональность (Key) через API-прокси.
     """
     if not POLZA_API_KEY:
-        print("[AI Metadata] GEMINI_API_KEY не установлен")
+        print("[AI Metadata] POLZA_API_KEY не установлен")
         return {"bpm": None, "key": None}
 
     headers = {

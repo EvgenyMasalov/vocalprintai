@@ -5,6 +5,7 @@ from fastapi import FastAPI, HTTPException, BackgroundTasks
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, HttpUrl
 from typing import Optional, Dict, Any
+from urllib.parse import urlparse
 
 # Import local components
 from .yandex_client import YandexMusicClient
@@ -14,14 +15,22 @@ from .analyzer import AudioAnalyzer
 
 app = FastAPI(title="Yandex Music Analysis API")
 
-# Add CORS middleware
+# Add CORS middleware - explicit origins, no wildcard with credentials
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=os.getenv("CORS_ORIGINS", "http://localhost:3000").split(","),
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST"],
+    allow_headers=["Authorization", "Content-Type"],
 )
+
+ALLOWED = {"music.yandex.ru", "open.spotify.com", "soundcloud.com"}
+
+
+def assert_safe_url(url: str) -> None:
+    parsed = urlparse(url)
+    if parsed.scheme != "https" or parsed.hostname not in ALLOWED:
+        raise HTTPException(status_code=400, detail="Unsupported source URL")
 
 
 # Initialize components
@@ -55,7 +64,8 @@ async def root():
 @app.post("/analyze", response_model=AnalysisResponse)
 async def analyze_track(request: AnalysisRequest, background_tasks: BackgroundTasks):
     url = str(request.url)
-    
+    assert_safe_url(url)
+
     # 1. Parse Yandex Music Link
     artist, track_title = yandex_client.parse_url(url)
     if not artist or not track_title:

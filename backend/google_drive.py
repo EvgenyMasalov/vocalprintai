@@ -11,6 +11,12 @@ from typing import Optional, List, Dict
 
 logger = logging.getLogger(__name__)
 
+
+def _escape_drive_value(value: str) -> str:
+    """Escape a value for Google Drive query language."""
+    return str(value).replace("\\", "\\\\").replace("'", "\\'")
+
+
 # --- Paths ---
 BASE_DIR = Path(__file__).parent
 TOKEN_PATH = BASE_DIR / "gdrive_token.pickle"
@@ -76,7 +82,7 @@ def _get_or_create_rag_folder() -> str:
 
     # Search for existing folder
     query = (
-        f"name='{RAG_FOLDER_NAME}' "
+        f"name='{_escape_drive_value(RAG_FOLDER_NAME)}' "
         f"and mimeType='application/vnd.google-apps.folder' "
         f"and trashed=false"
     )
@@ -112,8 +118,8 @@ def upload_file(filename: str, content: bytes, mimetype: str = "application/octe
 
     # Check if file already exists → update instead of create
     query = (
-        f"name='{filename}' "
-        f"and '{folder_id}' in parents "
+        f"name='{_escape_drive_value(filename)}' "
+        f"and '{_escape_drive_value(folder_id)}' in parents "
         f"and trashed=false"
     )
     results = service.files().list(q=query, fields="files(id, name)").execute()
@@ -152,8 +158,8 @@ def download_file(filename: str) -> Optional[bytes]:
     folder_id = _get_or_create_rag_folder()
 
     query = (
-        f"name='{filename}' "
-        f"and '{folder_id}' in parents "
+        f"name='{_escape_drive_value(filename)}' "
+        f"and '{_escape_drive_value(folder_id)}' in parents "
         f"and trashed=false"
     )
     results = service.files().list(q=query, fields="files(id, name, mimeType)").execute()
@@ -216,8 +222,8 @@ def delete_file(filename: str) -> bool:
     folder_id = _get_or_create_rag_folder()
 
     query = (
-        f"name='{filename}' "
-        f"and '{folder_id}' in parents "
+        f"name='{_escape_drive_value(filename)}' "
+        f"and '{_escape_drive_value(folder_id)}' in parents "
         f"and trashed=false"
     )
     results = service.files().list(q=query, fields="files(id)").execute()

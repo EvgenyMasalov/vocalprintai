@@ -1,7 +1,7 @@
 import requests
 import uuid
 
-BASE_URL = "http://localhost:8500"
+BASE_URL = "http://localhost:8800"
 ADMIN_SECRET = "vocalprint_admin_2024"
 
 def test_admin_flow():

@@ -9,6 +9,12 @@ const SupportModule: React.FC<{ isAdmin?: boolean }> = ({ isAdmin = false }) => 
   const [statusText, setStatusText] = useState<string | null>(null);
   const [milestone, setMilestone] = useState<string | null>(null);
   const balanceDisplayRef = useRef<HTMLSpanElement>(null);
+  const timersRef = useRef<number[]>([]);
+  const rafRef = useRef<number | null>(null);
+
+  const later = (fn: () => void, ms: number) => {
+    timersRef.current.push(window.setTimeout(fn, ms));
+  };
 
   useEffect(() => {
     const saved = localStorage.getItem('projectFund');
@@ -17,11 +23,16 @@ const SupportModule: React.FC<{ isAdmin?: boolean }> = ({ isAdmin = false }) => 
     }
   }, []);
 
+  useEffect(() => () => {
+    timersRef.current.forEach(clearTimeout);
+    if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+  }, []);
+
   const launchConfetti = () => {
     const colors = ['#7c3aed', '#818cf8', '#34d399', '#fbbf24', '#f472b6', '#60a5fa'];
     const count = 60;
     for (let i = 0; i < count; i++) {
-      setTimeout(() => {
+      later(() => {
         const p = document.createElement('div');
         // We'll style the particle dynamically
         p.className = 'confetti-particle absolute pointer-events-none z-[9999]';
@@ -44,7 +55,7 @@ const SupportModule: React.FC<{ isAdmin?: boolean }> = ({ isAdmin = false }) => 
           animation: confetti-fall ${dur} cubic-bezier(0.25, 0.46, 0.45, 0.94) forwards;
         `;
         document.body.appendChild(p);
-        setTimeout(() => p.remove(), 1600);
+        later(() => p.remove(), 1600);
       }, i * 18);
     }
   };
@@ -55,7 +66,7 @@ const SupportModule: React.FC<{ isAdmin?: boolean }> = ({ isAdmin = false }) => 
     let startTimestamp: number | null = null;
 
     el.classList.add('scale-110', 'text-purple-400');
-    setTimeout(() => el.classList.remove('scale-110', 'text-purple-400'), 300);
+    later(() => el.classList.remove('scale-110', 'text-purple-400'), 300);
 
     const step = (timestamp: number) => {
       if (!startTimestamp) startTimestamp = timestamp;
@@ -64,12 +75,12 @@ const SupportModule: React.FC<{ isAdmin?: boolean }> = ({ isAdmin = false }) => 
       const current = Math.round(start + (end - start) * ease);
       el.innerHTML = current.toString();
       if (progress < 1) {
-        window.requestAnimationFrame(step);
+        rafRef.current = window.requestAnimationFrame(step);
       } else {
         el.innerHTML = end.toString();
       }
     };
-    window.requestAnimationFrame(step);
+    rafRef.current = window.requestAnimationFrame(step);
   };
 
   const checkMilestone = (newFund: number) => {
@@ -92,7 +103,7 @@ const SupportModule: React.FC<{ isAdmin?: boolean }> = ({ isAdmin = false }) => 
     setIsProcessing(true);
     setStatusText('processing');
 
-    setTimeout(() => {
+    later(() => {
       const newFund = Math.min(projectFund + selectedAmount, GOAL);
       setProjectFund(newFund);
       localStorage.setItem('projectFund', newFund.toString());
@@ -102,7 +113,7 @@ const SupportModule: React.FC<{ isAdmin?: boolean }> = ({ isAdmin = false }) => 
       launchConfetti();
       checkMilestone(newFund);
 
-      setTimeout(() => {
+      later(() => {
         setStatusText(null);
         setSelectedAmount(null);
         setIsProcessing(false);

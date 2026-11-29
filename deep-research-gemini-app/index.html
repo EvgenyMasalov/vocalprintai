@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Deep Research Gemini</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/icon?family=Material+Icons+Outlined" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    "colors": {
+                        "primary": "#c0c1ff",
+                        "on-primary": "#1000a9",
+                        "surface": "#131313",
+                        "surface-container": "#201f1f",
+                        "outline": "#908fa0",
+                        "outline-variant": "#464554",
+                        "on-surface-variant": "#c7c4d7",
+                        "error": "#ffb4ab"
+                    },
+                    "borderRadius": { "lg": "0.25rem", "xl": "0.5rem" },
+                    "spacing": { "margin": "32px", "xl": "4rem", "lg": "2rem", "md": "1.5rem", "sm": "1rem", "xs": "0.5rem" }
+                }
+            }
+        }
+    </script>
+    <style>
+        body { background-color: #131313; color: #e5e2e1; font-family: 'Inter', sans-serif; }
+        .glass-panel { background: rgba(32, 31, 31, 0.7); backdrop-filter: blur(12px); border: 1px solid rgba(144, 143, 160, 0.2); }
+        .progress-shimmer { background: linear-gradient(90deg, #8083ff 0%, #c0c1ff 50%, #8083ff 100%); background-size: 200% 100%; animation: shimmer 2s infinite linear; }
+        @keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+        .file-item-anim { animation: slideUp 0.4s ease-out forwards; }
+        @keyframes slideUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        #reportSection.hidden { display: none; }
+        #reportSection.visible { display: block; animation: slideUp 0.6s ease-out; }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+    <input type="file" id="fileInput" multiple class="hidden">
+
+    <nav class="h-16 border-b border-outline-variant flex items-center justify-between px-margin sticky top-0 z-50 bg-surface/80 backdrop-blur-md">
+        <div class="flex items-center gap-xs">
+            <span class="material-icons-outlined text-primary text-3xl">menu</span>
+            <h1 class="text-h3 font-bold tracking-tight">Deep Research <span class="text-primary">Gemini</span></h1>
+        </div>
+    </nav>
+
+    <main class="flex-1 flex flex-col items-center justify-center px-margin py-xl max-w-7xl mx-auto w-full">
+        <div class="text-center mb-xl w-full">
+            <h2 class="text-4xl font-bold mb-sm">Research Prompt</h2>
+            <textarea id="promptInput" class="w-full max-w-2xl bg-surface-container border border-outline-variant rounded-xl p-md text-white focus:outline-none focus:border-primary transition-colors min-h-[150px]" placeholder="What do you want to research?"></textarea>
+            <br>
+            <button id="startResearchBtn" class="mt-lg bg-primary text-on-primary px-lg py-md rounded-full font-semibold flex items-center gap-xs mx-auto hover:opacity-90 transition-opacity">
+                Start Research <span class="material-icons-outlined">arrow_forward</span>
+            </button>
+        </div>
+
+        <!-- Status Card -->
+        <div class="w-full glass-panel rounded-xl p-lg mb-xl">
+            <div class="flex items-center justify-between mb-md">
+                <div class="flex items-center gap-sm">
+                    <div id="statusPulse" class="w-2 h-2 rounded-full bg-primary hidden"></div>
+                    <span id="statusLabel" class="text-xs uppercase tracking-widest text-on-surface-variant">Ready to research</span>
+                </div>
+                <span id="percentLabel" class="text-2xl font-bold opacity-0">0%</span>
+            </div>
+            <div class="w-full h-2 bg-surface-container rounded-full overflow-hidden">
+                <div id="progressBar" class="h-full progress-shimmer w-0 rounded-full transition-all duration-300 ease-out"></div>
+            </div>
+        </div>
+
+        <!-- Report Section -->
+        <div id="reportSection" class="w-full glass-panel rounded-xl p-lg mb-xl hidden">
+            <div class="flex justify-between items-center mb-lg border-b border-outline-variant pb-md">
+                <h3 class="text-2xl font-bold">Research Report</h3>
+                <button id="downloadPdfBtn" class="bg-primary text-on-primary px-md py-sm rounded-lg flex items-center gap-xs hover:opacity-90 transition-opacity">
+                    <span class="material-icons-outlined">download</span> Download PDF
+                </button>
+            </div>
+            <div id="reportContent" class="prose prose-invert max-w-none text-on-surface-variant">
+                <!-- AI Generated Markdown will be rendered here -->
+            </div>
+        </div>
+
+        <!-- Upload & Files -->
+        <div class="w-full grid grid-cols-1 lg:grid-cols-3 gap-lg">
+            <div id="uploadZone" class="lg:col-span-1 glass-panel rounded-xl p-lg border-dashed border-2 border-outline flex flex-col items-center justify-center text-center min-h-[250px] hover:bg-surface-container transition-colors cursor-pointer">
+                <span class="material-icons-outlined text-primary text-5xl mb-md">upload_file</span>
+                <h3 class="text-xl mb-xs font-bold">Upload Files</h3>
+                <p class="text-on-surface-variant text-sm">Max 10 files • PDF, Doc, Images</p>
+            </div>
+            <div class="lg:col-span-2 glass-panel rounded-xl p-lg">
+                <h3 class="text-xl mb-lg font-bold">Reference Documents <span id="fileCount" class="font-normal text-sm opacity-60">(0)</span></h3>
+                <div id="fileList" class="space-y-md"></div>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        const API_BASE = "http://127.0.0.1:8081";
+        const fileInput = document.getElementById('fileInput');
+        const fileList = document.getElementById('fileList');
+        const fileCount = document.getElementById('fileCount');
+        const startResearchBtn = document.getElementById('startResearchBtn');
+        const progressBar = document.getElementById('progressBar');
+        const percentLabel = document.getElementById('percentLabel');
+        const statusLabel = document.getElementById('statusLabel');
+        const statusPulse = document.getElementById('statusPulse');
+        const reportSection = document.getElementById('reportSection');
+        const reportContent = document.getElementById('reportContent');
+        const downloadPdfBtn = document.getElementById('downloadPdfBtn');
+        const promptInput = document.getElementById('promptInput');
+
+        let uploadedFileIds = [];
+        let currentTaskId = null;
+
+        document.getElementById('uploadZone').onclick = () => fileInput.click();
+
+        fileInput.onchange = async (e) => {
+            const files = Array.from(e.target.files);
+            if (uploadedFileIds.length + files.length > 10) {
+                alert("Maximum 10 files allowed");
+                return;
+            }
+
+            const formData = new FormData();
+            files.forEach(f => formData.append("files", f));
+
+            try {
+                const res = await fetch(`${API_BASE}/api/upload`, { method: "POST", body: formData });
+                if (!res.ok) throw new Error(`Server returned ${res.status}`);
+                const data = await res.json();
+                data.file_ids.forEach(f => {
+                    uploadedFileIds.push(f.id);
+                    renderFile(f);
+                });
+                updateCount();
+            } catch (err) { 
+                console.error("Fetch Error:", err);
+                let msg = "Upload failed. ";
+                if (window.location.protocol === 'file:') {
+                    msg += "You are running the app via file:// protocol. Browsers often block requests to localhost for security. Please use a local server (like Live Server in VS Code).";
+                } else {
+                    msg += "Check if Backend is running on " + API_BASE;
+                }
+                alert(msg);
+            }
+        };
+
+        function renderFile(file) {
+            const div = document.createElement('div');
+            div.className = 'flex items-center justify-between p-md bg-surface-container rounded-lg border border-outline-variant file-item-anim';
+            div.innerHTML = `
+                <div class="flex items-center gap-md">
+                    <span class="material-icons-outlined text-primary">description</span>
+                    <div><p class="font-medium">${file.name}</p></div>
+                </div>
+                <button onclick="this.parentElement.remove(); updateCount();" class="text-on-surface-variant hover:text-error">
+                    <span class="material-icons-outlined">delete</span>
+                </button>`;
+            fileList.appendChild(div);
+        }
+
+        function updateCount() { fileCount.textContent = `(${fileList.children.length})`; }
+
+        startResearchBtn.onclick = async () => {
+            const prompt = promptInput.value.trim();
+            if (!prompt) { alert("Please enter a research prompt"); return; }
+            if (uploadedFileIds.length === 0) { alert("Please upload at least one file"); return; }
+
+            startResearchBtn.disabled = true;
+            startResearchBtn.opacity = "0.5";
+            
+            try {
+                const res = await fetch(`${API_BASE}/api/research/start`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ prompt, file_ids: uploadedFileIds })
+                });
+                const data = await res.json();
+                currentTaskId = data.task_id;
+                pollStatus();
+            } catch (err) { alert("Failed to start: " + err); startResearchBtn.disabled = false; }
+        };
+
+        async function pollStatus() {
+            statusPulse.classList.remove('hidden');
+            statusPulse.classList.add('animate-pulse');
+            percentLabel.classList.remove('opacity-0');
+
+            const timer = setInterval(async () => {
+                try {
+                    const res = await fetch(`${API_BASE}/api/research/status/${currentTaskId}`);
+                    const data = await res.json();
+                    
+                    progressBar.style.width = `${data.progress}%`;
+                    percentLabel.textContent = `${data.progress}%`;
+                    statusLabel.textContent = data.status_text;
+
+                    if (data.is_complete) {
+                        clearInterval(timer);
+                        showReport(data.report_markdown);
+                    }
+                } catch (err) { clearInterval(timer); console.error(err); }
+            }, 1000);
+        }
+
+        function showReport(md) {
+            reportContent.innerHTML = marked.parse(md);
+            reportSection.classList.remove('hidden');
+            reportSection.classList.add('visible');
+            statusPulse.classList.remove('animate-pulse');
+            statusPulse.classList.add('bg-green-500');
+            startResearchBtn.disabled = false;
+            startResearchBtn.opacity = "1";
+            downloadPdfBtn.onclick = () => {
+                window.location.href = `${API_BASE}/api/download/${currentTaskId}`;
+            };
+        }
+    </script>
+</body>
+</html>

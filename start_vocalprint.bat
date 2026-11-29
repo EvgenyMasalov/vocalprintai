@@ -3,6 +3,9 @@ setlocal enabledelayedexpansion
 chcp 65001 >nul
 title VocalPrint AI Launcher
 
+:: Usage: start_vocalprint.bat [/nopause]
+::   /nopause - no key wait and no browser launch (for automation)
+
 echo ============================================
 echo    VocalPrint AI - Application Launcher
 echo.
@@ -22,10 +25,10 @@ if errorlevel 1 (
 )
 
 :: --- [1/5] Cleanup zombie processes ------------------------------------------
-echo [1/5] Cleaning up existing processes on ports 8500 and 3000...
+echo [1/5] Cleaning up existing processes on ports 8800 and 3000...
 
-:: Kill processes holding ports 8500 and 3000 using PowerShell (more reliable than netstat)
-powershell -NoProfile -Command "Get-NetTCPConnection -LocalPort 8500,3000 -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess | ForEach-Object { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue }"
+:: Kill processes holding ports 8800 and 3000 using PowerShell (more reliable than netstat)
+powershell -NoProfile -Command "Get-NetTCPConnection -LocalPort 8800,3000 -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess | ForEach-Object { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue }"
 
 :: kill by name (aggressive fallback)
 taskkill /F /IM node.exe /FI "WINDOWTITLE eq VocalPrint Frontend*" >nul 2>&1
@@ -54,6 +57,13 @@ if errorlevel 1 (
     python check_ready.py
 )
 
+:: check_ready.py does not verify these; the LLM proxy and Alembic need them
+python -c "import httpx, alembic" >nul 2>&1
+if errorlevel 1 (
+    echo [!] Installing missing runtime deps: httpx, alembic...
+    pip install httpx alembic
+)
+
 echo.
 echo [3/5] Starting Backend (FastAPI)...
 start "VocalPrint Backend" /min cmd /c "chcp 65001 >nul && call venv\Scripts\activate.bat && python main.py"
@@ -65,10 +75,10 @@ set /a attempts=0
 set /a attempts+=1
 if %attempts% GTR 60 (
     echo [!] Backend timeout.
-    pause
+    if /i not "%~1"=="/nopause" pause
     goto START_FRONTEND
 )
-powershell -NoProfile -Command "try { (Invoke-WebRequest -Uri 'http://127.0.0.1:8500/' -UseBasicParsing).StatusCode -eq 200 } catch { exit 1 }" >nul 2>&1
+powershell -NoProfile -Command "try { (Invoke-WebRequest -Uri 'http://127.0.0.1:8800/' -UseBasicParsing).StatusCode -eq 200 } catch { exit 1 }" >nul 2>&1
 if errorlevel 1 (
     timeout /t 1 /nobreak >nul
     goto WAIT_BACKEND
@@ -85,13 +95,16 @@ start "VocalPrint Frontend" /min cmd /c "chcp 65001 >nul && npm run dev"
 echo Waiting for Frontend (7 sec)...
 timeout /t 7 /nobreak >nul
 
-echo Opening browser...
-start "" "http://127.0.0.1:3000"
+if /i not "%~1"=="/nopause" (
+    echo Opening browser...
+    start "" "http://127.0.0.1:3000"
+)
 
 echo.
 echo ============================================
 echo    VocalPrint AI is running!
 echo    URL: http://127.0.0.1:3000
 echo ============================================
+if /i "%~1"=="/nopause" exit /b 0
 pause
-exit
+exit /b 0

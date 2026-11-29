@@ -2,7 +2,7 @@ import requests
 import sys
 
 def test_server():
-    base_url = "http://localhost:8500"
+    base_url = "http://localhost:8800"
     print(f"--- Testing VocalPrint AI Server at {base_url} ---")
     
     # 1. Root Check

@@ -22,19 +22,21 @@ export interface RagFile {
 }
 
 export const adminService = {
-    async getClients(): Promise<AdminClient[]> {
+    async getClients(signal?: AbortSignal): Promise<AdminClient[]> {
         const token = localStorage.getItem('token');
         const response = await fetch(`${API_URL}/admin/clients`, {
-            headers: { 'Authorization': `Bearer ${token}` }
+            headers: { 'Authorization': `Bearer ${token}` },
+            signal
         });
         if (!response.ok) throw new Error('Failed to fetch clients');
         return response.json();
     },
 
-    async getGenerations(): Promise<AdminGeneration[]> {
+    async getGenerations(signal?: AbortSignal): Promise<AdminGeneration[]> {
         const token = localStorage.getItem('token');
         const response = await fetch(`${API_URL}/admin/generations`, {
-            headers: { 'Authorization': `Bearer ${token}` }
+            headers: { 'Authorization': `Bearer ${token}` },
+            signal
         });
         if (!response.ok) throw new Error('Failed to fetch generations');
         return response.json();
@@ -74,10 +76,11 @@ export const adminService = {
         return response.json();
     },
 
-    async getRagFiles(): Promise<RagFile[]> {
+    async getRagFiles(signal?: AbortSignal): Promise<RagFile[]> {
         const token = localStorage.getItem('token');
         const response = await fetch(`${API_URL}/admin/rag/files`, {
-            headers: { 'Authorization': `Bearer ${token}` }
+            headers: { 'Authorization': `Bearer ${token}` },
+            signal
         });
         if (!response.ok) throw new Error('Failed to fetch RAG files');
         return response.json();

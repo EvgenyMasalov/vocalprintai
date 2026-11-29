@@ -59,19 +59,6 @@ export const authService = {
         return localStorage.getItem('isAdmin') === 'true';
     },
 
-    async mockSocialLogin(provider: string) {
-        // Simulate network delay
-        await new Promise(resolve => setTimeout(resolve, 1000));
-
-        const mockUsername = `${provider.toLowerCase()}_user_${Math.floor(Math.random() * 1000)}`;
-        const mockToken = `mock_token_${provider}_${Date.now()}`;
-
-        localStorage.setItem('token', mockToken);
-        localStorage.setItem('username', mockUsername);
-
-        return { username: mockUsername, token: mockToken };
-    },
-
     getCurrentUser(): string | null {
         return localStorage.getItem('username');
     },

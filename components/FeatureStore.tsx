@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Lock, Unlock, CheckSquare, Square, Info } from 'lucide-react';
 
 export interface PremiumFeature {
@@ -29,6 +29,12 @@ const FeatureStore: React.FC<FeatureStoreProps> = ({ onFeaturesChange, isAdmin =
   const [shakeId, setShakeId] = useState<string | null>(null);
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
   const [unlockingId, setUnlockingId] = useState<string | null>(null);
+  const timersRef = useRef<number[]>([]);
+  const busyRef = useRef(false);
+
+  const later = (fn: () => void, ms: number) => {
+    timersRef.current.push(window.setTimeout(fn, ms));
+  };
 
   // Sync with localStorage
   useEffect(() => {
@@ -42,9 +48,13 @@ const FeatureStore: React.FC<FeatureStoreProps> = ({ onFeaturesChange, isAdmin =
     // For now, let's just make unlocked features inactive by default until toggled
   }, []);
 
+  useEffect(() => () => {
+    timersRef.current.forEach(clearTimeout);
+  }, []);
+
   const showToast = (message: string, type: 'success' | 'error') => {
     setToast({ message, type });
-    setTimeout(() => setToast(null), 3000);
+    later(() => setToast(null), 3000);
   };
 
   const syncBalance = (newBalance: number) => {
@@ -55,13 +65,15 @@ const FeatureStore: React.FC<FeatureStoreProps> = ({ onFeaturesChange, isAdmin =
   };
 
   const handleToggle = (feature: PremiumFeature) => {
+    if (busyRef.current) return;
     // If not unlocked, try to buy
     if (!unlockedFeatures.includes(feature.id)) {
       if (isAdmin || balance >= feature.price) {
         // Buy animation
+        busyRef.current = true;
         setUnlockingId(feature.id);
 
-        setTimeout(() => {
+        later(() => {
           if (!isAdmin) {
             const newBalance = Math.max(0, balance - feature.price);
             syncBalance(newBalance);
@@ -78,12 +90,13 @@ const FeatureStore: React.FC<FeatureStoreProps> = ({ onFeaturesChange, isAdmin =
 
           showToast(`Функция "${feature.title}" разблокирована!`, 'success');
           setUnlockingId(null);
+          busyRef.current = false;
         }, 800); // 800ms unlock animation delay
       } else {
         // Cannot afford
         setShakeId(feature.id);
         showToast('Недостаточно средств на балансе', 'error');
-        setTimeout(() => setShakeId(null), 500);
+        later(() => setShakeId(null), 500);
       }
     } else {
       // Already unlocked, just toggle active state

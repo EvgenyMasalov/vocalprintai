@@ -46,3 +46,21 @@ backend/check_*.py
 *.njsproj
 *.sln
 *.sw?
+
+# Database files (contain user data and password hashes)
+*.db
+*.db.qa_backup
+backend/results/
+
+# Deep research service: uploaded documents and generated PDFs
+deep-research-gemini-app/backend/uploads/
+deep-research-gemini-app/backend/results/
+
+# Local DSH / test-framework scaffolding (not part of the product)
+.dsh/
+.omg/
+.dsh-test-framework.json
+AGENTS.md
+skills/
+_templates/
+VocalPrint AI/

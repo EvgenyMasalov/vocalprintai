@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { adminService, AdminClient, AdminGeneration } from '../services/adminService';
 import { Users, FileText, Upload, ChevronLeft, Calendar, User as UserIcon } from 'lucide-react';
 
@@ -13,48 +13,41 @@ const AdminCMS: React.FC<AdminCMSProps> = ({ onBack }) => {
     const [ragFiles, setRagFiles] = useState<any[]>([]);
     const [loading, setLoading] = useState(false);
     const [uploadStatus, setUploadStatus] = useState<string>('');
+    const [error, setError] = useState<string | null>(null);
+    const requestRef = useRef<AbortController | null>(null);
+
+    const load = async (signal: AbortSignal) => {
+        setLoading(true);
+        setError(null);
+        try {
+            if (activeTab === 'clients') {
+                setClients(await adminService.getClients(signal));
+            } else if (activeTab === 'generations') {
+                setGenerations(await adminService.getGenerations(signal));
+            } else {
+                setRagFiles(await adminService.getRagFiles(signal));
+            }
+        } catch (e) {
+            if ((e as Error).name !== 'AbortError') {
+                console.error(e);
+                setError(e instanceof Error ? e.message : 'Ошибка загрузки');
+            }
+        } finally {
+            if (!signal.aborted) setLoading(false);
+        }
+    };
+
+    const reload = () => {
+        requestRef.current?.abort();
+        const controller = new AbortController();
+        requestRef.current = controller;
+        void load(controller.signal);
+    };
 
     useEffect(() => {
-        if (activeTab === 'clients') fetchClients();
-        if (activeTab === 'generations') fetchGenerations();
-        if (activeTab === 'rag') fetchRagFiles();
+        reload();
+        return () => requestRef.current?.abort();
     }, [activeTab]);
-
-    const fetchClients = async () => {
-        setLoading(true);
-        try {
-            const data = await adminService.getClients();
-            setClients(data);
-        } catch (error) {
-            console.error(error);
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    const fetchGenerations = async () => {
-        setLoading(true);
-        try {
-            const data = await adminService.getGenerations();
-            setGenerations(data);
-        } catch (error) {
-            console.error(error);
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    const fetchRagFiles = async () => {
-        setLoading(true);
-        try {
-            const data = await adminService.getRagFiles();
-            setRagFiles(data);
-        } catch (error) {
-            console.error(error);
-        } finally {
-            setLoading(false);
-        }
-    };
 
     const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
         if (e.target.files && e.target.files[0]) {
@@ -78,7 +71,7 @@ const AdminCMS: React.FC<AdminCMSProps> = ({ onBack }) => {
             try {
                 await adminService.uploadRagFile(file);
                 setUploadStatus('Файл успешно загружен в систему RAG');
-                fetchRagFiles();
+                reload();
             } catch (error) {
                 setUploadStatus('Ошибка загрузки');
             }
@@ -127,6 +120,11 @@ const AdminCMS: React.FC<AdminCMSProps> = ({ onBack }) => {
 
             {/* Main Content */}
             <div className="flex-1 p-12 overflow-y-auto">
+                {error && (
+                    <div className="mb-6 p-3 border border-red-500/30 text-red-400 text-[10px] font-black uppercase tracking-widest">
+                        {error}
+                    </div>
+                )}
                 {activeTab === 'clients' && (
                     <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
                         <div className="flex justify-between items-center">
@@ -138,7 +136,7 @@ const AdminCMS: React.FC<AdminCMSProps> = ({ onBack }) => {
                                         try {
                                             const result = await adminService.deleteZeroBalanceUsers();
                                             alert(`Успешно удалено пользователей: ${result.deleted_count}`);
-                                            await fetchClients();
+                                            reload();
                                         } catch (error) {
                                             console.error(error);
                                             alert('Ошибка при удалении: ' + (error instanceof Error ? error.message : 'Неизвестная ошибка'));
@@ -185,7 +183,7 @@ const AdminCMS: React.FC<AdminCMSProps> = ({ onBack }) => {
                                                         if (window.confirm(`Удалить пользователя ${client.username}?`)) {
                                                             try {
                                                                 await adminService.deleteUser(client.id);
-                                                                await fetchClients();
+                                                                reload();
                                                             } catch (error) {
                                                                 console.error(error);
                                                                 alert('Ошибка при удалении');

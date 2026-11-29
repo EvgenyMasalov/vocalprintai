@@ -42,14 +42,13 @@ MAX_RAG_FILE_SIZE = 100 * 1024 * 1024  # 100MB
 
 app = FastAPI()
 
-# Allow CORS for the frontend - SHOULD BE RESTRICTED IN PRODUCTION
-CORS_ORIGINS = os.getenv("CORS_ORIGINS", "*").split(",")
+# Explicit frontend origins only; no wildcard with credentials.
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=CORS_ORIGINS,
+    allow_origins=os.getenv("CORS_ORIGINS", "http://localhost:3000").split(","),
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST"],
+    allow_headers=["Authorization", "Content-Type"],
 )
 
 @app.get("/")
@@ -95,6 +94,9 @@ app.include_router(analysis_router)
 from routers.admin import router as admin_router
 app.include_router(admin_router)
 
+from routers.llm import router as llm_router
+app.include_router(llm_router)
+
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run(app, host="0.0.0.0", port=8500)
+    uvicorn.run(app, host="0.0.0.0", port=8800)

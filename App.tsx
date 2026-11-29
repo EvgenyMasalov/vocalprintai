@@ -13,6 +13,7 @@ const App: React.FC = () => {
   const [analysisData, setAnalysisData] = useState<VocalAnalysis | null>(null);
   const [loading, setLoading] = useState(false);
   const [status, setStatus] = useState<string>('');
+  const [warnings, setWarnings] = useState<string[]>([]);
   const [showForm, setShowForm] = useState(false);
   const [archive, setArchive] = useState<VocalAnalysis[]>([]);
 
@@ -31,6 +32,10 @@ const App: React.FC = () => {
   const [showAdminCMS, setShowAdminCMS] = useState(false);
 
   useEffect(() => {
+    // Old "social login" buttons used to write a fake token; drop it on load.
+    if (authService.getToken()?.startsWith('mock_token_')) {
+      authService.logout();
+    }
     setCurrentUser(authService.getCurrentUser());
     setIsAdmin(authService.isAdmin());
   }, []);
@@ -59,6 +64,7 @@ const App: React.FC = () => {
 
     setShowForm(false);
     setLoading(true);
+    setWarnings([]);
     setStatus('Синхронизация с нейронным ядром...');
     try {
       const gemini = new GeminiService();
@@ -70,7 +76,8 @@ const App: React.FC = () => {
         referenceUrl,
         audioFile || undefined,
         isDeepResearchActive,
-        isFeatMode
+        isFeatMode,
+        (message) => setWarnings(prev => [...prev, message])
       );
       console.log("Analysis Result Received:", result);
       gemini.saveToArchive(result);
@@ -165,6 +172,11 @@ const App: React.FC = () => {
       />
 
       <div className="baroque-panel p-10 md:p-16 max-w-2xl w-full text-center space-y-10 relative">
+        {warnings.length > 0 && (
+          <div className="mb-6 p-4 border border-amber-500/30 bg-amber-500/10 text-amber-400 text-[10px] font-black uppercase tracking-widest text-left space-y-1">
+            {warnings.map((warning, idx) => <div key={idx}>{warning}</div>)}
+          </div>
+        )}
         <div className="absolute -top-2 -left-2 w-8 h-8 border-t-2 border-l-2 border-pink-500/50"></div>
         <div className="absolute -bottom-2 -right-2 w-8 h-8 border-b-2 border-r-2 border-pink-500/50"></div>
 
