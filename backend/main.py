@@ -99,4 +99,9 @@ app.include_router(llm_router)
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run(app, host="0.0.0.0", port=8800)
+
+    # The old 8800 fell inside a Windows/Hyper-V excluded port range, so the
+    # port is configurable. 8100 avoids those ranges and the local
+    # translateprint-ai project, which serves on 8080.
+    port = int(os.getenv("BACKEND_PORT", "8100"))
+    uvicorn.run(app, host="0.0.0.0", port=port)

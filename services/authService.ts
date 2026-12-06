@@ -1,5 +1,7 @@
 const API_URL = '/api';
 
+export const SESSION_EXPIRED_EVENT = 'vocalprint:session-expired';
+
 export interface User {
     id: number;
     username: string;
@@ -53,6 +55,15 @@ export const authService = {
         localStorage.removeItem('token');
         localStorage.removeItem('username');
         localStorage.removeItem('isAdmin');
+    },
+
+    /**
+     * Called when the API answers 401: the stored JWT is expired or invalid.
+     * Clears the session and notifies the UI so the login form can reopen.
+     */
+    handleUnauthorized() {
+        this.logout();
+        window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
     },
 
     isAdmin(): boolean {

@@ -1,3 +1,5 @@
+import { authService } from './authService';
+
 const API_URL = '/api';
 
 export interface AdminClient {
@@ -28,6 +30,7 @@ export const adminService = {
             headers: { 'Authorization': `Bearer ${token}` },
             signal
         });
+        if (response.status === 401) authService.handleUnauthorized();
         if (!response.ok) throw new Error('Failed to fetch clients');
         return response.json();
     },

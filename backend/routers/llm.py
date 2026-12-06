@@ -10,6 +10,10 @@ router = APIRouter(tags=["LLM"])
 
 PROVIDER_URL = "https://polza.ai/api/v1/chat/completions"
 
+# Deep-research models (e.g. perplexity/sonar-deep-research) answer in
+# 200-250s, so the read timeout must be well above the default 60s.
+PROVIDER_TIMEOUT = httpx.Timeout(connect=15.0, read=600.0, write=60.0, pool=15.0)
+
 
 @router.post("/llm/chat/completions")
 async def llm_proxy(body: dict, user: User = Depends(get_current_user)):
@@ -22,7 +26,7 @@ async def llm_proxy(body: dict, user: User = Depends(get_current_user)):
         raise HTTPException(status_code=503, detail="LLM provider is not configured")
 
     try:
-        async with httpx.AsyncClient(timeout=60) as client:
+        async with httpx.AsyncClient(timeout=PROVIDER_TIMEOUT) as client:
             response = await client.post(
                 PROVIDER_URL,
                 headers={

@@ -5,7 +5,7 @@ import { GeminiService } from './services/geminiService';
 import SupportModule from './components/SupportModule';
 import FeatureStore from './components/FeatureStore';
 import AuthModal from './components/AuthModal';
-import { authService } from './services/authService';
+import { authService, SESSION_EXPIRED_EVENT } from './services/authService';
 import { LogOut, User as UserIcon, Shield } from 'lucide-react';
 import AdminCMS from './components/AdminCMS';
 
@@ -40,6 +40,20 @@ const App: React.FC = () => {
     setIsAdmin(authService.isAdmin());
   }, []);
 
+  // The API answered 401: the JWT expired. Clear the session and ask to log in again.
+  useEffect(() => {
+    const onExpired = () => {
+      setCurrentUser(null);
+      setIsAdmin(false);
+      setShowAdminCMS(false);
+      setAnalysisData(null);
+      setIsAuthModalOpen(true);
+      setStatus('Сессия истекла — войдите заново');
+    };
+    window.addEventListener(SESSION_EXPIRED_EVENT, onExpired);
+    return () => window.removeEventListener(SESSION_EXPIRED_EVENT, onExpired);
+  }, []);
+
   useEffect(() => {
     const gemini = new GeminiService();
     setArchive(gemini.getArchive());
@@ -56,7 +70,7 @@ const App: React.FC = () => {
     }
   };
 
-  const startAnalysis = async () => {
+  const startAnalysis = async (researchMode: 'fast' | 'deep' = 'fast') => {
     if (!artist.trim()) {
       setStatus('Ошибка: Имя исполнителя обязательно');
       return;
@@ -65,7 +79,11 @@ const App: React.FC = () => {
     setShowForm(false);
     setLoading(true);
     setWarnings([]);
-    setStatus('Синхронизация с нейронным ядром...');
+    setStatus(
+      researchMode === 'deep'
+        ? 'Глубокий поиск (Deep Research)... это может занять несколько минут'
+        : 'Синхронизация с нейронным ядром...'
+    );
     try {
       const gemini = new GeminiService();
       const result = await gemini.analyzeVocalist(
@@ -75,9 +93,10 @@ const App: React.FC = () => {
         songStructure,
         referenceUrl,
         audioFile || undefined,
-        isDeepResearchActive,
+        researchMode === 'deep' ? true : isDeepResearchActive,
         isFeatMode,
-        (message) => setWarnings(prev => [...prev, message])
+        (message) => setWarnings(prev => [...prev, message]),
+        researchMode
       );
       console.log("Analysis Result Received:", result);
       gemini.saveToArchive(result);
@@ -110,6 +129,11 @@ const App: React.FC = () => {
         >
           ← Вернуться в архив
         </button>
+        {warnings.length > 0 && (
+          <div className="mb-8 p-4 border border-amber-500/30 bg-amber-500/10 text-amber-400 text-[10px] font-black uppercase tracking-widest space-y-1">
+            {warnings.map((warning, idx) => <div key={idx}>{warning}</div>)}
+          </div>
+        )}
         <AnalysisDashboard data={analysisData} />
       </div>
     );
@@ -274,18 +298,27 @@ const App: React.FC = () => {
               />
             </div>
 
-            <div className="flex gap-4 pt-6">
+            <div className="space-y-3 pt-6">
+              <div className="flex gap-4">
+                <button
+                  onClick={() => setShowForm(false)}
+                  className="flex-1 py-4 border border-pink-500/30 text-pink-500/60 text-[10px] font-black uppercase tracking-widest hover:text-white hover:border-white transition-all"
+                >
+                  Отмена
+                </button>
+                <button
+                  onClick={() => startAnalysis('fast')}
+                  className="flex-[2] py-4 bg-[#ff2d75] text-black font-baroque font-black text-xs uppercase tracking-[0.3em] hover:bg-white transition-all shadow-[0_0_30px_rgba(255,45,117,0.4)]"
+                >
+                  Подтвердить Анализ
+                </button>
+              </div>
               <button
-                onClick={() => setShowForm(false)}
-                className="flex-1 py-4 border border-pink-500/30 text-pink-500/60 text-[10px] font-black uppercase tracking-widest hover:text-white hover:border-white transition-all"
+                onClick={() => startAnalysis('deep')}
+                className="w-full py-3 border border-purple-500/40 text-purple-300 text-[10px] font-black uppercase tracking-[0.3em] hover:bg-purple-500/15 hover:text-white transition-all"
+                title="Полный веб-поиск по артисту. Дольше обычного анализа."
               >
-                Отмена
-              </button>
-              <button
-                onClick={startAnalysis}
-                className="flex-[2] py-4 bg-[#ff2d75] text-black font-baroque font-black text-xs uppercase tracking-[0.3em] hover:bg-white transition-all shadow-[0_0_30px_rgba(255,45,117,0.4)]"
-              >
-                Подтвердить Анализ
+                Deep Research · глубокий поиск (~3 мин)
               </button>
             </div>
           </div>

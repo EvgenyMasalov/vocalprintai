@@ -25,10 +25,10 @@ if errorlevel 1 (
 )
 
 :: --- [1/5] Cleanup zombie processes ------------------------------------------
-echo [1/5] Cleaning up existing processes on ports 8800 and 3000...
+echo [1/5] Cleaning up existing processes on ports 8100 and 3000...
 
-:: Kill processes holding ports 8800 and 3000 using PowerShell (more reliable than netstat)
-powershell -NoProfile -Command "Get-NetTCPConnection -LocalPort 8800,3000 -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess | ForEach-Object { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue }"
+:: Kill processes holding ports 8100 and 3000 using PowerShell (more reliable than netstat)
+powershell -NoProfile -Command "Get-NetTCPConnection -LocalPort 8100,3000 -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess | ForEach-Object { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue }"
 
 :: kill by name (aggressive fallback)
 taskkill /F /IM node.exe /FI "WINDOWTITLE eq VocalPrint Frontend*" >nul 2>&1
@@ -78,7 +78,7 @@ if %attempts% GTR 60 (
     if /i not "%~1"=="/nopause" pause
     goto START_FRONTEND
 )
-powershell -NoProfile -Command "try { (Invoke-WebRequest -Uri 'http://127.0.0.1:8800/' -UseBasicParsing).StatusCode -eq 200 } catch { exit 1 }" >nul 2>&1
+powershell -NoProfile -Command "try { (Invoke-WebRequest -Uri 'http://127.0.0.1:8100/' -UseBasicParsing).StatusCode -eq 200 } catch { exit 1 }" >nul 2>&1
 if errorlevel 1 (
     timeout /t 1 /nobreak >nul
     goto WAIT_BACKEND
@@ -88,13 +88,36 @@ echo [OK] Backend ready!
 :: --- [5/5] Starting Frontend -----------------------------------------------
 :START_FRONTEND
 echo.
-echo [5/5] Starting Frontend (Vite)...
+echo [5/5] Building and serving Frontend (Vite preview)...
 cd /d "%~dp0"
-start "VocalPrint Frontend" /min cmd /c "chcp 65001 >nul && npm run dev"
 
-echo Waiting for Frontend (7 sec)...
-timeout /t 7 /nobreak >nul
+:: Build first: the dev server crashes on Windows/OneDrive-style file locks
+:: (EBUSY while watching sources), so a static preview is used instead.
+call npm run build
+if errorlevel 1 (
+    echo [!] Frontend build failed.
+    if /i not "%~1"=="/nopause" pause
+    goto FRONTEND_DONE
+)
 
+start "VocalPrint Frontend" /min cmd /c "chcp 65001 >nul && npm run preview"
+
+echo Waiting for Frontend...
+set /a fattempts=0
+:WAIT_FRONTEND
+set /a fattempts+=1
+if !fattempts! GTR 60 (
+    echo [!] Frontend timeout.
+    goto FRONTEND_DONE
+)
+powershell -NoProfile -Command "try { (Invoke-WebRequest -Uri 'http://127.0.0.1:3000/' -UseBasicParsing -TimeoutSec 3).StatusCode -eq 200 } catch { exit 1 }" >nul 2>&1
+if errorlevel 1 (
+    timeout /t 1 /nobreak >nul
+    goto WAIT_FRONTEND
+)
+echo [OK] Frontend ready!
+
+:FRONTEND_DONE
 if /i not "%~1"=="/nopause" (
     echo Opening browser...
     start "" "http://127.0.0.1:3000"

@@ -75,6 +75,10 @@ export class GeminiService {
     });
 
     if (!response.ok) {
+      if (response.status === 401) {
+        authService.handleUnauthorized();
+        throw new Error('Сессия истекла. Войдите заново.');
+      }
       const errorData = await response.json().catch(() => ({}));
       throw new Error(`API Error: ${response.status} ${JSON.stringify(errorData)}`);
     }
@@ -116,7 +120,8 @@ export class GeminiService {
     audioFile?: File,
     isDeepResearchEnabled: boolean = false,
     isFeatMode: boolean = false,
-    onError?: (message: string) => void
+    onError?: (message: string) => void,
+    researchMode: 'fast' | 'deep' = 'fast'
   ): Promise<VocalAnalysis> {
     const isCoreOnly = !referenceUrl && !audioFile && !songStructure;
 
@@ -214,9 +219,21 @@ export class GeminiService {
     const tempResearchFilename: string | null = null;
     const researchToolsContext = this.getTools();
 
-    // PHASE 1: Deep Research (Tongyi)
+    // PHASE 1: Deep Research (fast sonar-pro by default, sonar-deep-research on demand)
     if (isDeepResearchEnabled) {
-      onProgress?.("Глубокий поиск характеристик (Perceptron MK1)...");
+      const isDeep = researchMode === 'deep';
+      const researchModel = isDeep ? 'perplexity/sonar-deep-research' : 'perplexity/sonar-pro';
+      const label = isDeep ? 'Глубокий поиск (Deep Research)' : 'Поиск характеристик';
+      onProgress?.(`${label}...`);
+      let elapsed = 0;
+      // The deep model answers in 60-250s; show a live counter so the UI is not
+      // mistaken for a frozen screen.
+      const ticker = isDeep
+        ? setInterval(() => {
+            elapsed += 5;
+            onProgress?.(`${label}... ${elapsed} с`);
+          }, 5000)
+        : undefined;
       try {
         const researchRes = await fetch(this.llmEndpoint, {
           method: 'POST',
@@ -225,8 +242,8 @@ export class GeminiService {
             'Authorization': `Bearer ${authService.getToken() || ''}`,
           },
           body: JSON.stringify({
-            model: "perceptron/perceptron-mk1",
-            web_search: true, // Specific Polza AI flag based on interface
+            model: researchModel,
+            web_search: true, // Polza AI flag; sonar models search natively too
             messages: [{
               role: "user",
               content: `Search for artist '${artist}': 1. Nationality, groups, major projects (2-3 sentences for identification). 2. Top 10 vocal characteristics and common Vocal FX. Provide Markdown summary in English.`
@@ -245,12 +262,20 @@ export class GeminiService {
             console.info(`[Deep Research] Integrated content directly into context.`);
           }
         } else {
-          console.warn("[Deep Research] Perceptron API call failed:", await researchRes.text());
-          onError?.("Deep Research недоступен — анализ продолжен без дополнительных данных");
+          const body = await researchRes.text().catch(() => '');
+          console.warn("[Deep Research] API call failed:", researchRes.status, body);
+          if (researchRes.status === 401) {
+            authService.handleUnauthorized();
+            throw new Error('Сессия истекла. Войдите заново.');
+          }
+          onError?.(`Deep Research недоступен (HTTP ${researchRes.status}) — анализ продолжен без дополнительных данных`);
         }
       } catch (e) {
+        if (e instanceof Error && e.message.startsWith('Сессия истекла')) throw e;
         console.warn("[Deep Research] Process failed, continuing with normal analysis.", e);
-        onError?.("Deep Research недоступен — анализ продолжен без дополнительных данных");
+        onError?.("Deep Research недоступен: соединение прервано — анализ продолжен без дополнительных данных");
+      } finally {
+        clearInterval(ticker);
       }
     }
 
@@ -360,7 +385,7 @@ export class GeminiService {
                     result = { error: `Local backend error: ${librosaResponse.status}` };
                   }
                 } catch (e) {
-                  console.error("[Librosa Engine] CONNECTION FAILED. Ensure 'python backend/main.py' is running on port 8800.", e);
+                  console.error("[Librosa Engine] CONNECTION FAILED. Ensure 'python backend/main.py' is running on port 8100.", e);
                   result = { error: "Не удалось подключиться к спектральному ядру Librosa. Убедитесь, что бэкенд запущен." };
                 }
               }
